@@ -17,8 +17,8 @@ html, body { margin: 0; padding: 0; width: 100%; height: 100%; background: #000;
 /* the logo's own 16:9 area, pinned to the bottom-left of the screen; sized by fit() below */
 #corner { position: absolute; left: 0; bottom: 0; z-index: 3; }
 #shade { position: absolute; left: 0; bottom: 0; width: 50%; height: 55.5556%; z-index: 2; }
-/* sign, glow and bad.png cover the bottom-left 760x300 of a 1920x1080 picture */
-.sign { position: absolute; left: 0; bottom: 0; width: 39.5833%; height: 27.7778%; z-index: 3; }
+/* sign, glow and bad.png are 760x300 on a 1920x1080 screen, shown at 80% */
+.sign { position: absolute; left: 0; bottom: 0; width: 31.6667%; height: 22.2222%; z-index: 3; }
 #glow, #bad { z-index: 4; }
 #status {
   position: absolute; right: 24px; bottom: 14px; z-index: 5; max-width: 60%;
@@ -45,11 +45,31 @@ html, body { margin: 0; padding: 0; width: 100%; height: 100%; background: #000;
 <script>
 var SECONDS_PER_IMAGE = 7;
 
+var layers = [document.getElementById('a'), document.getElementById('b')];
+var spareX = 0, spareY = 0, side = 0;
+
+// on screens that aren't 16:9, drift across the picture so all of it gets seen
+function place(el, end) {
+  var t = 'translate(' + (end ? -spareX : 0) + 'px,' + (end ? 0 : -spareY) + 'px)';
+  el.style.webkitTransform = t; el.style.transform = t;
+}
+function glide(el, on) {
+  var fade = 'opacity 1.5s ease', secs = (SECONDS_PER_IMAGE + 1.5) + 's linear';
+  el.style.webkitTransition = on ? fade + ', -webkit-transform ' + secs : 'none';
+  el.style.transition = on ? fade + ', transform ' + secs : 'none';
+}
 function fit() {
   var W = window.innerWidth, H = window.innerHeight;
   var w = Math.min(W, H * 16 / 9);
   var c = document.getElementById('corner').style;
   c.width = w + 'px'; c.height = w * 9 / 16 + 'px';
+  // pictures: 16:9, just big enough to cover the screen; spare = how much hangs over
+  var pw = Math.ceil(Math.max(W, H * 16 / 9)), ph = Math.ceil(pw * 9 / 16);
+  spareX = pw - W; spareY = ph - H;
+  for (var i = 0; i < 2; i++) {
+    layers[i].style.width = pw + 'px';
+    layers[i].style.height = ph + 'px';
+  }
 }
 window.onresize = fit;
 fit();
@@ -60,7 +80,6 @@ for (var i = list.length - 1; i > 0; i--) {
   var j = Math.floor(Math.random() * (i + 1));
   var t = list[i]; list[i] = list[j]; list[j] = t;
 }
-var layers = [document.getElementById('a'), document.getElementById('b')];
 var front = 1, pos = 0, fails = 0;
 
 function load(done) {
@@ -77,8 +96,14 @@ function show(url) {
   layers[front].style.backgroundImage = 'url("' + url + '")';
   // fade the new one in on top, so the picture never dips to black
   old.style.zIndex = 1;
-  layers[front].style.zIndex = 2;
-  layers[front].className = 'slide on';
+  var el = layers[front];
+  el.style.zIndex = 2;
+  side = 1 - side;
+  glide(el, false); place(el, side === 0);
+  el.offsetWidth;                        // makes the browser apply the start position first
+  glide(el, true);
+  if (spareX > 4 || spareY > 4) place(el, side !== 0);
+  el.className = 'slide on';
   setTimeout(function () { old.className = 'slide'; }, 1700);
   if (list.length > 1) {
     var due = new Date().getTime() + SECONDS_PER_IMAGE * 1000;
@@ -89,32 +114,37 @@ function show(url) {
 }
 if (list.length) load(show);
 
-// ---- busted old neon sign ----
+// ---- tired old neon sign: steady glow, and every now and then it flickers ----
 function rnd(a, b) { return a + Math.random() * (b - a); }
-// calm: how long it behaves between fits (ms); deadChance: odds a fit ends in a blackout
-function neon(id, calmMin, calmMax, deadChance, lit) {
-  var el = document.getElementById(id);
-  function set(v) { el.style.opacity = v; }
-  function calm(until) {                 // on, with a faint uneven buzz
-    set(rnd(lit - 0.12, lit));
-    if (new Date().getTime() < until) setTimeout(function () { calm(until); }, rnd(70, 260));
-    else fit(Math.floor(rnd(2, 6)), Math.random() < deadChance);
+// every: seconds of quiet between flickers.  low: how dim a dip gets.  sag: odds of staying dim a while
+function neon(id, lit, everyMin, everyMax, lowMin, lowMax, sag) {
+  var st = document.getElementById(id).style;
+  function to(v, ms) {
+    st.webkitTransition = 'opacity ' + ms + 'ms ease-out';
+    st.transition = 'opacity ' + ms + 'ms ease-out';
+    st.opacity = v;
   }
-  function fit(n, dies) {                // stutter: off, on, off, on...
-    set(rnd(0, 0.15));
+  function quiet(until) {                // barely-there drift in brightness
+    if (new Date().getTime() >= until) return dip(Math.floor(rnd(1, 3.4)));
+    var ms = rnd(900, 2200);
+    to(rnd(lit - 0.07, lit), ms);
+    setTimeout(function () { quiet(until); }, ms);
+  }
+  function rest() { quiet(new Date().getTime() + rnd(everyMin, everyMax) * 1000); }
+  function dip(n) {
+    var low = rnd(lowMin, lowMax);
+    to(low, 70);
     setTimeout(function () {
-      set(rnd(0.45, 1) * lit);
-      setTimeout(function () {
-        if (n > 1) fit(n - 1, dies);
-        else if (dies) { set(0); setTimeout(function () { fit(Math.floor(rnd(2, 5)), false); }, rnd(400, 1800)); }
-        else calm(new Date().getTime() + rnd(calmMin, calmMax));
-      }, rnd(40, 190));
-    }, rnd(40, 170));
+      if (n > 1) { to(rnd(0.75, 0.95) * lit, 90); setTimeout(function () { dip(n - 1); }, rnd(120, 420)); }
+      else if (Math.random() < sag) { to(low * 0.8, 500); setTimeout(function () { to(lit, 1400); setTimeout(rest, 1400); }, rnd(900, 2600)); }
+      else { to(lit, 450); setTimeout(rest, 450); }
+    }, rnd(80, 200));
   }
-  fit(4, false);
+  st.opacity = lit;
+  rest();
 }
-neon('glow', 1800, 6500, 0.35, 1);       // the whole sign
-neon('bad', 300, 1800, 0.65, 0.8);       // the dying letter
+neon('glow', 0.95, 8, 20, 0.4, 0.65, 0.15);    // the whole sign
+neon('bad', 0.8, 5, 13, 0.1, 0.35, 0.5);       // the tired letter
 
 // ---- GMod calls these by name while the player joins ----
 var total = 0, needed = 0;
