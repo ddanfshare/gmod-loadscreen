@@ -9,7 +9,7 @@ html, body { margin: 0; padding: 0; width: 100%; height: 100%; background: #000;
 .slide {
   position: absolute; top: 0; left: 0; width: 100%; height: 100%;
   background: #000 no-repeat center center;
-  -webkit-background-size: cover; background-size: cover;
+  -webkit-background-size: 100% 100%; background-size: 100% 100%;
   opacity: 0;
   -webkit-transition: opacity 1.5s ease; transition: opacity 1.5s ease;
 }
@@ -44,11 +44,14 @@ html, body { margin: 0; padding: 0; width: 100%; height: 100%; background: #000;
 <script src="images.js"></script>
 <script>
 var SECONDS_PER_IMAGE = 7;
+var PAN = 1.03;           // 1.03 = 3% of the picture is off screen at a time; 1 = no pan
+var STRETCH_WIDE = 1.25;  // how far a picture may be stretched to suit a screen wider than 16:9...
+var STRETCH_TALL = 1.15;  // ...or narrower
 
 var layers = [document.getElementById('a'), document.getElementById('b')];
 var spareX = 0, spareY = 0, side = 0;
 
-// on screens that aren't 16:9, drift across the picture so all of it gets seen
+// slow drift across the picture, the other way each time
 function place(el, end) {
   var t = 'translate(' + (end ? -spareX : 0) + 'px,' + (end ? 0 : -spareY) + 'px)';
   el.style.webkitTransform = t; el.style.transform = t;
@@ -63,8 +66,12 @@ function fit() {
   var w = Math.min(W, H * 16 / 9);
   var c = document.getElementById('corner').style;
   c.width = w + 'px'; c.height = w * 9 / 16 + 'px';
-  // pictures: 16:9, just big enough to cover the screen; spare = how much hangs over
-  var pw = Math.ceil(Math.max(W, H * 16 / 9)), ph = Math.ceil(pw * 9 / 16);
+  // pictures: stretch to the screen's shape (up to the limits above), plus a little extra width to pan over.
+  // Whatever still hangs over (spare) gets panned across.
+  var pw = W * PAN, ph = pw * 9 / 16;
+  if (ph >= H) ph = Math.max(H, ph / STRETCH_WIDE);
+  else { ph = H; pw = Math.max(pw, H * 16 / 9 / STRETCH_TALL); }
+  pw = Math.ceil(pw); ph = Math.ceil(ph);
   spareX = pw - W; spareY = ph - H;
   for (var i = 0; i < 2; i++) {
     layers[i].style.width = pw + 'px';
@@ -94,6 +101,8 @@ function show(url) {
   var old = layers[front];
   front = 1 - front;
   layers[front].style.backgroundImage = 'url("' + url + '")';
+  // GIFs aren't resized by the uploader, so crop those instead of stretching them
+  layers[front].style.backgroundSize = /\.gif$/i.test(url) ? 'cover' : '100% 100%';
   // fade the new one in on top, so the picture never dips to black
   old.style.zIndex = 1;
   var el = layers[front];
@@ -102,7 +111,7 @@ function show(url) {
   glide(el, false); place(el, side === 0);
   el.offsetWidth;                        // makes the browser apply the start position first
   glide(el, true);
-  if (spareX > 4 || spareY > 4) place(el, side !== 0);
+  place(el, side !== 0);
   el.className = 'slide on';
   setTimeout(function () { old.className = 'slide'; }, 1700);
   if (list.length > 1) {
