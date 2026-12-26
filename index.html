@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Loading...</title>
+<!-- Plain old-style JS/CSS on purpose: GMod's default in-game browser is ancient. -->
+<style>
+html, body { margin: 0; padding: 0; width: 100%; height: 100%; background: #000; overflow: hidden; }
+.slide {
+  position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+  background: #000 no-repeat center center;
+  -webkit-background-size: contain; background-size: contain;
+  opacity: 0;
+  -webkit-transition: opacity 1.5s ease; transition: opacity 1.5s ease;
+}
+.slide.on { opacity: 1; }
+#status {
+  position: absolute; right: 24px; bottom: 14px; z-index: 5; max-width: 60%;
+  overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+  font: 16px Tahoma, Arial, sans-serif; color: #eee;
+  text-shadow: 0 0 4px #000, 0 1px 2px #000;
+}
+#bar { position: absolute; left: 0; bottom: 0; z-index: 5; height: 4px; width: 0; background: #fff; }
+</style>
+</head>
+<body>
+<div id="a" class="slide"></div>
+<div id="b" class="slide"></div>
+<div id="status"></div>
+<div id="bar"></div>
+
+<script src="images.js"></script>
+<script>
+var SECONDS_PER_IMAGE = 7;
+
+// ---- slideshow (random order, loads one image ahead) ----
+var list = (window.IMAGES || []).slice();
+for (var i = list.length - 1; i > 0; i--) {
+  var j = Math.floor(Math.random() * (i + 1));
+  var t = list[i]; list[i] = list[j]; list[j] = t;
+}
+var layers = [document.getElementById('a'), document.getElementById('b')];
+var front = 1, pos = 0, fails = 0;
+
+function load(done) {
+  var url = 'img/' + list[pos];
+  pos = (pos + 1) % list.length;
+  var im = new Image();
+  im.onload = function () { fails = 0; done(url); };
+  im.onerror = function () { if (++fails < list.length) load(done); };
+  im.src = url;
+}
+function show(url) {
+  var old = layers[front];
+  front = 1 - front;
+  layers[front].style.backgroundImage = 'url("' + url + '")';
+  // fade the new one in on top, so the nameplate never flickers
+  old.style.zIndex = 1;
+  layers[front].style.zIndex = 2;
+  layers[front].className = 'slide on';
+  setTimeout(function () { old.className = 'slide'; }, 1700);
+  if (list.length > 1) {
+    var due = new Date().getTime() + SECONDS_PER_IMAGE * 1000;
+    load(function (next) {
+      setTimeout(function () { show(next); }, Math.max(0, due - new Date().getTime()));
+    });
+  }
+}
+if (list.length) load(show);
+
+// ---- GMod calls these by name while the player joins ----
+var total = 0, needed = 0;
+function setText(s) {
+  var el = document.getElementById('status');
+  el.innerHTML = '';
+  el.appendChild(document.createTextNode(s));
+}
+function progress() {
+  if (total > 0) {
+    var p = Math.max(0, Math.min(1, (total - needed) / total));
+    document.getElementById('bar').style.width = (p * 100) + '%';
+  }
+}
+function SetFilesTotal(n) { total = Number(n) || 0; progress(); }
+function SetFilesNeeded(n) { needed = Number(n) || 0; progress(); }
+function DownloadingFile(name) { setText('Downloading ' + name); }
+function SetStatusChanged(s) { setText(s); }
+function GameDetails() {}
+</script>
+</body>
+</html>
